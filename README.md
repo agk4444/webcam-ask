@@ -73,7 +73,7 @@ palm.php). Cost measured in testing: ~$0.00004–0.00006 per question
 - `ask.php` — vision Q&A endpoint
 - `windy.php` + `windy-config.php (copy from windy-config.example.php)` — Windy Webcams API v3 integration
   (needs a key; see below)
-- `bin/yt-dlp` — standalone yt-dlp binary used for live-frame grabs
+- `bin/yt-dlp` — standalone yt-dlp binary used for live-frame grabs (not committed to the repo; on the box it is already installed, so no download is needed there — point `YT_DLP` at the box binary if it is not on PATH)
 - `live-cam-sources-research.md` — the source research behind v1
 
 ## Windy Webcams — 65,000 more cameras (needs a free key)
