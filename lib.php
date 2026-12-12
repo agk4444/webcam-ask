@@ -24,7 +24,13 @@
  * are. See live-cam-sources-research.md §6.
  */
 
-define('YTDLP', __DIR__ . '/bin/yt-dlp');
+// yt-dlp: local bin/ copy first, else the box/system install on PATH
+// (the box already has yt-dlp), else the YT_DLP env var.
+$ytdlp = getenv('YT_DLP');
+if (!$ytdlp) {
+    $ytdlp = file_exists(__DIR__ . '/bin/yt-dlp') ? __DIR__ . '/bin/yt-dlp' : 'yt-dlp';
+}
+define('YTDLP', $ytdlp);
 define('FFMPEG', '/usr/bin/ffmpeg');
 
 function http_get($url, &$last_modified = null, $timeout = 25)
