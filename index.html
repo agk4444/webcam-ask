@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ask a Cam — live webcams, ask the picture</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:1000px;margin:0 auto;padding:20px;background:#111827;color:#f3f4f6}
+  h1{font-size:26px;margin:0 0 4px}
+  p.sub{color:#9ca3af;margin:0 0 16px}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .toolbar input{flex:1;min-width:200px;padding:10px 12px;border-radius:8px;border:1px solid #374151;background:#1f2937;color:#fff;font-size:15px}
+  .chips{margin-bottom:16px}
+  .chips button{background:#1f2937;color:#d1d5db;font-weight:400;padding:6px 12px;margin:0 6px 6px 0;border:1px solid #374151;border-radius:20px;cursor:pointer}
+  .chips button.on{background:#f59e0b;color:#111827;border-color:#f59e0b;font-weight:700}
+  .count{color:#9ca3af;font-size:13px;margin-bottom:12px}
+  .cams{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-bottom:24px}
+  .cam{border:2px solid #374151;border-radius:10px;overflow:hidden;cursor:pointer;background:#1f2937}
+  .cam:hover{border-color:#f59e0b}
+  .cam.sel{border-color:#f59e0b}
+  .cam img{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;background:#000}
+  .cam div{padding:8px;font-size:13px}
+  .cam small{color:#9ca3af}
+  .badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:10px;background:#374151;color:#d1d5db;margin-top:4px}
+  .badge.fresh{background:#065f46;color:#a7f3d0}
+  .badge.stale{background:#78350f;color:#fde68a}
+  #detail{display:none;background:#1f2937;border-radius:12px;padding:16px;margin-bottom:24px}
+  #detail img{width:100%;border-radius:8px;margin-bottom:10px;background:#000}
+  #detail h2{margin:0 0 4px;font-size:20px}
+  #detail .meta{color:#9ca3af;font-size:13px;margin-bottom:12px}
+  .ask{display:flex;gap:8px;margin-bottom:8px}
+  .ask input{flex:1;padding:12px;border-radius:8px;border:1px solid #374151;background:#111827;color:#fff;font-size:16px}
+  button.go{padding:12px 18px;border:0;border-radius:8px;background:#f59e0b;color:#111827;font-weight:700;cursor:pointer}
+  button.go:disabled{opacity:.5}
+  .qchips button{background:#111827;color:#d1d5db;font-weight:400;padding:6px 10px;margin:0 6px 6px 0;border:1px solid #374151;border-radius:16px;cursor:pointer}
+  #out p{font-size:17px;line-height:1.5;margin:12px 0 8px}
+  #out small{color:#9ca3af}
+  .watch{margin-top:10px;font-size:14px}
+  .watch a{color:#f59e0b}
+  .note{color:#9ca3af;font-size:13px;margin-top:20px;line-height:1.6}
+  .windy{border:1px dashed #4b5563;border-radius:10px;padding:14px;margin-bottom:24px;color:#9ca3af;font-size:14px;line-height:1.6}
+  .windy b{color:#f3f4f6}
+</style>
+</head>
+<body>
+<h1>Ask a Cam</h1>
+<p class="sub">Browse live cameras around the world, pick one, ask a question — a vision model looks at its current frame and answers.</p>
+
+<div class="toolbar">
+  <input id="search" placeholder="Search cameras, places, sources…" autocomplete="off">
+</div>
+<div class="chips" id="cats"></div>
+<div class="count" id="count"></div>
+<div class="cams" id="cams"></div>
+
+<div id="detail">
+  <h2 id="dTitle"></h2>
+  <div class="meta" id="dMeta"></div>
+  <img id="dImg" alt="Current camera frame">
+  <div class="meta" id="dFresh"></div>
+  <div class="ask">
+    <input id="q" placeholder="e.g. Is it raining there? How crowded is it?" maxlength="300">
+    <button class="go" id="go">Ask</button>
+  </div>
+  <div class="qchips" id="qchips"></div>
+  <div id="out"></div>
+  <div class="watch" id="dWatch"></div>
+</div>
+
+<div class="windy" id="windyBox"><b>Windy Webcams — 65,000 more cameras</b><br>
+<span id="windyStatus">Checking whether a Windy API key is configured…</span></div>
+
+<p class="note">Freshness: national-park stills are the camera's own image, usually minutes old — the page shows its age. For YouTube cameras the app first tries to grab a frame from the live stream itself; when that isn't possible it falls back to the stream thumbnail, which can lag the live picture. Answers always describe the frame shown, and the answer says which kind of frame it was.</p>
+
+<script>
+var CAMS=[], sel=null, catFilter='all';
+var CATS=[['all','All'],['park','National parks'],['city','Cities'],['beach','Beaches'],['volcano','Volcanoes'],['wildlife','Wildlife'],['ocean','Oceans']];
+
+function previewUrl(c){
+  if(c.type==='still') return c.stillUrl;
+  if(c.type==='youtube') return 'https://i.ytimg.com/vi/'+c.videoId+'/hqdefault.jpg';
+  return '';
+}
+function badge(c){
+  if(c.type==='still') return '<span class="badge fresh">fresh still</span>';
+  return '<span class="badge stale">live stream · frame may lag</span>';
+}
+function renderCats(){
+  var w=document.getElementById('cats'); w.innerHTML='';
+  CATS.forEach(function(pair){
+    var b=document.createElement('button');
+    b.textContent=pair[1]; b.className=catFilter===pair[0]?'on':'';
+    b.onclick=function(){ catFilter=pair[0]; renderCats(); renderGrid(); };
+    w.appendChild(b);
+  });
+}
+function filtered(){
+  var q=document.getElementById('search').value.trim().toLowerCase();
+  return CAMS.filter(function(c){
+    if(catFilter!=='all' && c.category!==catFilter) return false;
+    if(!q) return true;
+    return (c.name+' '+c.location+' '+c.source+' '+c.category).toLowerCase().indexOf(q)>=0;
+  });
+}
+function renderGrid(){
+  var list=filtered(), wrap=document.getElementById('cams'); wrap.innerHTML='';
+  document.getElementById('count').textContent=list.length+' of '+CAMS.length+' cameras';
+  list.forEach(function(c){
+    var el=document.createElement('div');
+    el.className='cam'+(c.id===sel?' sel':'');
+    el.innerHTML='<img loading="lazy" src="'+previewUrl(c)+'" alt="">'
+      +'<div>'+c.name+'<br><small>'+c.location+' · '+c.source+'</small><br>'+badge(c)+'</div>';
+    el.onclick=function(){ select(c.id); };
+    wrap.appendChild(el);
+  });
+}
+function freshLabel(src, age){
+  if(src==='still') return age===null?'Frame: the camera\u2019s own still image.':'Frame: the camera\u2019s own still, captured '+age+' minute'+(age===1?'':'s')+' ago.';
+  if(src==='liveframe') return 'Frame: grabbed from the live stream seconds ago.';
+  return 'Frame: stream thumbnail — may lag the live picture by minutes.';
+}
+function select(id){
+  sel=id;
+  var c=CAMS.find(function(x){return x.id===id;});
+  if(!c) return;
+  renderGrid();
+  var d=document.getElementById('detail'); d.style.display='block';
+  document.getElementById('dTitle').textContent=c.name;
+  document.getElementById('dMeta').textContent=c.location+' · '+c.source;
+  document.getElementById('dFresh').textContent='Loading the current frame…';
+  document.getElementById('out').innerHTML='';
+  document.getElementById('dWatch').innerHTML=c.type==='youtube'
+    ? '<a href="https://www.youtube.com/watch?v='+c.videoId+'" target="_blank" rel="noopener">Watch the live stream on YouTube</a> · <a href="'+c.pageUrl+'" target="_blank" rel="noopener">Source page</a>'
+    : '<a href="'+c.pageUrl+'" target="_blank" rel="noopener">Source page on nps.gov</a>';
+  var img=document.getElementById('dImg');
+  fetch('frame.php?cam='+encodeURIComponent(id)+'&t='+Date.now())
+    .then(function(r){
+      var src=r.headers.get('X-Frame-Source'), age=r.headers.get('X-Frame-Age-Minutes');
+      document.getElementById('dFresh').textContent=freshLabel(src, age===''||age===null?null:parseInt(age,10));
+      if(!r.ok) throw new Error('frame unavailable');
+      return r.blob();
+    })
+    .then(function(b){ img.src=URL.createObjectURL(b); })
+    .catch(function(){ document.getElementById('dFresh').textContent='Frame unavailable right now — try another camera.'; });
+  d.scrollIntoView({behavior:'smooth',block:'start'});
+}
+['Is it raining there?','How crowded is it?','What is the weather like right now?','Is it day or night there?','What animals or people can you see?'].forEach(function(s){
+  var b=document.createElement('button'); b.textContent=s;
+  b.onclick=function(){ document.getElementById('q').value=s; };
+  document.getElementById('qchips').appendChild(b);
+});
+function ask(){
+  var q=document.getElementById('q').value.trim();
+  if(!q||!sel) return;
+  var go=document.getElementById('go'); go.disabled=true; go.textContent='Looking…';
+  var out=document.getElementById('out');
+  out.innerHTML='<p>Looking at the camera…</p>';
+  fetch('ask.php?cam='+encodeURIComponent(sel)+'&q='+encodeURIComponent(q))
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(d.error){ out.innerHTML='<p>'+d.error+'</p>'; return; }
+      var f=d.frame_source==='still'
+        ? 'Frame: camera still'+(d.frame_age_minutes!==null?', '+d.frame_age_minutes+' min old':'')
+        : (d.frame_source==='liveframe' ? 'Frame: live, just captured' : 'Frame: thumbnail (may be stale)');
+      out.innerHTML='<p>'+d.answer.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</p>'
+        +'<small>'+d.camera+' · '+f+' · model '+d.model
+        +(d.cost!==null?' · cost $'+Number(d.cost).toFixed(6):'')+'</small>';
+    })
+    .catch(function(){ out.innerHTML='<p>Something went wrong — please try again.</p>'; })
+    .finally(function(){ go.disabled=false; go.textContent='Ask'; });
+}
+document.getElementById('go').onclick=ask;
+document.getElementById('q').addEventListener('keydown',function(e){ if(e.key==='Enter') ask(); });
+document.getElementById('search').addEventListener('input',renderGrid);
+
+fetch('cams.json').then(function(r){return r.json();}).then(function(d){
+  CAMS=d; renderCats(); renderGrid();
+  if(d.length) select(d[0].id);
+});
+fetch('windy.php?action=categories').then(function(r){return r.json();}).then(function(d){
+  var s=document.getElementById('windyStatus');
+  if(d.error){ s.textContent='Not enabled yet — '+d.error+' Once a key is added, this box becomes a second directory with search across ~65,000 Windy cameras.'; }
+  else { s.textContent='Windy is connected. Use windy.php to search the full directory.'; }
+}).catch(function(){
+  document.getElementById('windyStatus').textContent='Not enabled yet — add a free Windy API key to enable search across ~65,000 cameras. See README.md.';
+});
+</script>
+</body>
+</html>
