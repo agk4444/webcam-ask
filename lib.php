@@ -127,9 +127,53 @@ function yt_live_frame($video_id)
     return $bytes;
 }
 
+function hls_frame($stream_url)
+{
+    // Grab one frame from a direct HLS (.m3u8) stream — same shape as
+    // yt_live_frame, minus the yt-dlp step: the stream URL is already
+    // in cams.json. Used for type "video" cams (WV511, Caltrans).
+    if (!is_executable(FFMPEG)) {
+        return false;
+    }
+    if (strpos($stream_url, 'http') !== 0) {
+        return false;
+    }
+    $tmp = tempnam(sys_get_temp_dir(), 'askcam') . '.jpg';
+    $cmd = 'timeout 60 ' . escapeshellarg(FFMPEG)
+        . ' -y -v error -i ' . escapeshellarg($stream_url)
+        . ' -frames:v 1 ' . escapeshellarg($tmp) . ' 2>/dev/null';
+    shell_exec($cmd);
+    if (!is_file($tmp) || filesize($tmp) < 5000) {
+        @unlink($tmp);
+        return false;
+    }
+    $bytes = file_get_contents($tmp);
+    @unlink($tmp);
+    return $bytes;
+}
+
 function fetch_frame($cam)
 {
-    if ($cam['type'] === 'still' && !empty($cam['stillUrl'])) {
+    if ($cam['type'] === 'video' && !empty($cam['streamUrl'])) {
+        $live = hls_frame($cam['streamUrl']);
+        if ($live !== false) {
+            return array(
+                'ok' => true,
+                'bytes' => downscale($live),
+                'source' => 'liveframe',
+                'age_minutes' => 0,
+                'frame_url' => $cam['streamUrl'],
+            );
+        }
+        // Fall through to the still image if this cam has one
+        // (Caltrans video cams keep their stillUrl); WV video cams
+        // have none, so the error below is the answer for them.
+        if (empty($cam['stillUrl'])) {
+            return array('ok' => false, 'error' => 'Live video frame unavailable for this camera right now.');
+        }
+    }
+
+    if (($cam['type'] === 'still' || $cam['type'] === 'video') && !empty($cam['stillUrl'])) {
         $lm = null;
         $bytes = http_get($cam['stillUrl'], $lm, 25);
         if ($bytes !== false) {
