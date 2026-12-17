@@ -25,9 +25,12 @@
  * them. Free-tier listing offset is capped at 1,000; enumerate by
  * region/bounding box instead of paging the whole catalogue.
  *
- * This code is UNTESTED against the live API (no key yet — see
- * windy-config.php). Response shapes are handled defensively: the
- * normaliser reads the documented v3 fields and falls back gracefully.
+ * This code was TESTED against the live API on Dec 17, 2026 (free key):
+ * categories and list return real data. One live-API quirk is handled
+ * in windy_numeric_id(): the list endpoint returns no numeric `id`
+ * field — the id only appears inside the record's detail/player URLs.
+ * Response shapes are otherwise handled defensively: the normaliser
+ * reads the documented v3 fields and falls back gracefully.
  */
 
 header('Content-Type: application/json; charset=utf-8');
@@ -77,6 +80,40 @@ function windy_get($path, $params = array())
 // Documented v3 fields: id, title, location {city, region, country,
 //   latitude, longitude}, images {current {preview, ...}, ...},
 //   player {live, day}, urls {detail, ...}, categories [{id, name}].
+// Live-API note (Dec 17, 2026): the list endpoint does NOT return a
+// numeric `id` field — the id only appears inside the record's URLs
+// (detail / player). Resolve it from there so `id`/`windy_id` are
+// real and `?action=get&id=<id>` works off list results.
+function windy_numeric_id($w)
+{
+    if (isset($w['id']) && preg_match('/^\d+$/', (string) $w['id'])) {
+        return (string) $w['id'];
+    }
+    if (isset($w['webcamId']) && is_numeric($w['webcamId'])) {
+        return (string) $w['webcamId'];
+    }
+    $urls = array();
+    if (isset($w['urls']['detail'])) {
+        $urls[] = $w['urls']['detail'];
+    }
+    if (isset($w['player']['live'])) {
+        $urls[] = $w['player']['live'];
+    }
+    if (isset($w['player']['day'])) {
+        $urls[] = $w['player']['day'];
+    }
+    foreach ($urls as $u) {
+        if (preg_match('#/webcams/(\d+)#', $u, $m)) {
+            return $m[1];
+        }
+    }
+    foreach ($urls as $u) {
+        if (preg_match('/(\d{6,})/', $u, $m)) {
+            return $m[1];
+        }
+    }
+    return null;
+}
 function normalise_cam($w)
 {
     $img = null;
@@ -99,9 +136,10 @@ function normalise_cam($w)
         isset($loc['region']) ? $loc['region'] : '',
         isset($loc['country']) ? $loc['country'] : '',
     ))));
+    $wid = windy_numeric_id($w);
     return array(
-        'id' => 'windy-' . (isset($w['id']) ? $w['id'] : ''),
-        'windy_id' => isset($w['id']) ? $w['id'] : null,
+        'id' => 'windy-' . ($wid !== null ? $wid : ''),
+        'windy_id' => $wid,
         'name' => isset($w['title']) ? $w['title'] : 'Windy webcam',
         'location' => $place,
         'latitude' => isset($loc['latitude']) ? $loc['latitude'] : null,
@@ -113,7 +151,7 @@ function normalise_cam($w)
         'stillUrl' => $img, // tokenised; expires in 10 min (free tier)
         'player' => isset($w['player']) ? $w['player'] : null,
         'pageUrl' => isset($w['urls']['detail']) ? $w['urls']['detail']
-            : (isset($w['id']) ? 'https://www.windy.com/webcams/' . $w['id'] : null),
+            : ($wid !== null ? 'https://www.windy.com/webcams/' . $wid : null),
     );
 }
 
