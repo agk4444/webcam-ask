@@ -26,6 +26,8 @@
   .badge.stale{background:#78350f;color:#fde68a}
   #detail{display:none;background:#1f2937;border-radius:12px;padding:16px;margin-bottom:24px}
   #detail img{width:100%;border-radius:8px;margin-bottom:10px;background:#000}
+  #detail iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:8px;margin-bottom:10px;background:#000}
+  #dFrameLabel{color:#9ca3af;font-size:13px;margin-bottom:6px;display:none}
   #detail h2{margin:0 0 4px;font-size:20px}
   #detail .meta{color:#9ca3af;font-size:13px;margin-bottom:12px}
   .ask{display:flex;gap:8px;margin-bottom:8px}
@@ -56,6 +58,8 @@
 <div id="detail">
   <h2 id="dTitle"></h2>
   <div class="meta" id="dMeta"></div>
+  <div id="dPlayer"></div>
+  <div id="dFrameLabel">The frame below is what the model looks at when you ask:</div>
   <img id="dImg" alt="Current camera frame">
   <div class="meta" id="dFresh"></div>
   <div class="ask">
@@ -70,10 +74,10 @@
 <div class="windy" id="windyBox"><b>Windy Webcams — 65,000 more cameras</b><br>
 <span id="windyStatus">Checking whether a Windy API key is configured…</span></div>
 
-<p class="note">Freshness: national-park stills are the camera's own image, usually minutes old — the page shows its age. For YouTube cameras the app first tries to grab a frame from the live stream itself; when that isn't possible it falls back to the stream thumbnail, which can lag the live picture. Answers always describe the frame shown, and the answer says which kind of frame it was.</p>
+<p class="note">YouTube cameras play live video in the detail view; the still frame underneath is what the model looks at when you ask. National-park stills (and traffic cams) refresh themselves on their own schedule while the camera is open. For YouTube cameras the app first tries to grab a frame from the live stream itself; when that isn't possible it falls back to the stream thumbnail, which can lag the live picture. Answers always describe the frame shown, and the answer says which kind of frame it was.</p>
 
 <script>
-var CAMS=[], sel=null, catFilter='all';
+var CAMS=[], sel=null, catFilter='all', refreshTimer=null;
 var CATS=[['all','All'],['park','National parks'],['city','Cities'],['beach','Beaches'],['volcano','Volcanoes'],['wildlife','Wildlife'],['ocean','Oceans']];
 
 function previewUrl(c){
@@ -83,7 +87,7 @@ function previewUrl(c){
 }
 function badge(c){
   if(c.type==='still') return '<span class="badge fresh">fresh still</span>';
-  return '<span class="badge stale">live stream · frame may lag</span>';
+  return '<span class="badge fresh">▶ live video</span>';
 }
 function renderCats(){
   var w=document.getElementById('cats'); w.innerHTML='';
@@ -127,22 +131,42 @@ function select(id){
   var d=document.getElementById('detail'); d.style.display='block';
   document.getElementById('dTitle').textContent=c.name;
   document.getElementById('dMeta').textContent=c.location+' · '+c.source;
-  document.getElementById('dFresh').textContent='Loading the current frame…';
   document.getElementById('out').innerHTML='';
   document.getElementById('dWatch').innerHTML=c.type==='youtube'
     ? '<a href="https://www.youtube.com/watch?v='+c.videoId+'" target="_blank" rel="noopener">Watch the live stream on YouTube</a> · <a href="'+c.pageUrl+'" target="_blank" rel="noopener">Source page</a>'
     : '<a href="'+c.pageUrl+'" target="_blank" rel="noopener">Source page on nps.gov</a>';
+  // Live video for YouTube cams (official embed, autoplay muted); the
+  // still frame underneath stays — that is what the model answers about.
+  var player=document.getElementById('dPlayer');
+  if(c.type==='youtube'){
+    player.innerHTML='<iframe src="https://www.youtube.com/embed/'+c.videoId+'?autoplay=1&mute=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
+    document.getElementById('dFrameLabel').style.display='block';
+  } else {
+    player.innerHTML='';
+    document.getElementById('dFrameLabel').style.display='none';
+  }
+  loadFrame(c);
+  // Still cams have no video: re-fetch the frame on their refresh
+  // schedule while the camera is open, so the picture stays current.
+  if(refreshTimer) clearInterval(refreshTimer);
+  if(c.type==='still'){
+    refreshTimer=setInterval(function(){ loadFrame(c); }, (c.refreshMins||15)*60000);
+  }
+  d.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function loadFrame(c){
+  document.getElementById('dFresh').textContent='Loading the current frame…';
   var img=document.getElementById('dImg');
-  fetch('frame.php?cam='+encodeURIComponent(id)+'&t='+Date.now())
+  fetch('frame.php?cam='+encodeURIComponent(c.id)+'&t='+Date.now())
     .then(function(r){
       var src=r.headers.get('X-Frame-Source'), age=r.headers.get('X-Frame-Age-Minutes');
-      document.getElementById('dFresh').textContent=freshLabel(src, age===''||age===null?null:parseInt(age,10));
+      document.getElementById('dFresh').textContent=freshLabel(src, age===''||age===null?null:parseInt(age,10))
+        +(c.type==='still'?' Refreshes every '+(c.refreshMins||15)+' minutes while this camera is open.':'');
       if(!r.ok) throw new Error('frame unavailable');
       return r.blob();
     })
     .then(function(b){ img.src=URL.createObjectURL(b); })
     .catch(function(){ document.getElementById('dFresh').textContent='Frame unavailable right now — try another camera.'; });
-  d.scrollIntoView({behavior:'smooth',block:'start'});
 }
 ['Is it raining there?','How crowded is it?','What is the weather like right now?','Is it day or night there?','What animals or people can you see?'].forEach(function(s){
   var b=document.createElement('button'); b.textContent=s;
