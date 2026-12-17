@@ -24,7 +24,7 @@ dir and move it in):
 
 ```bash
 cd /var/www/vhosts/socialnews.xyz/webcams.socialnews.xyz
-git clone https://github.com/agk4444/webcam-ask.git tmp && mv tmp/.git . && mv tmp/* . && mv tmp/.htaccess . && rmdir tmp
+git clone https://github.com/agk4444/webcam-ask.git tmp && mv tmp/.git . && mv tmp/* . && mv tmp/.htaccess . && mv tmp/.gitignore . && rmdir tmp
 ```
 
 `ask.php` picks its model path automatically: on this machine it uses
