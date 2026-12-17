@@ -1,0 +1,5 @@
+# The box's ModPagespeed rewrites HTML and can serve an empty body
+# (HTTP 200, Content-Length 0) — same blank-page bug as tharoor.socialnews.xyz.
+<IfModule pagespeed_module>
+  ModPagespeed off
+</IfModule>

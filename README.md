@@ -16,6 +16,38 @@ No model key to configure: `ask.php` calls the model through
 attaches the registered `custom.openrouter` credential at request time.
 Nothing is deployed anywhere; nothing is scheduled.
 
+## Deploy to the box (webcams.socialnews.xyz)
+
+The app is plain PHP — clone it into the
+subdomain docroot (Plesk docroots are never empty, so clone to a temp
+dir and move it in):
+
+```bash
+cd /var/www/vhosts/socialnews.xyz/webcams.socialnews.xyz
+git clone https://github.com/agk4444/webcam-ask.git tmp && mv tmp/.git . && mv tmp/* . && mv tmp/.htaccess . && rmdir tmp
+```
+
+`ask.php` picks its model path automatically: on this machine it uses
+the `or_chat.py` helper; on the box (no helper present) it calls
+OpenRouter directly, with the key resolved the palm/tharoor way — env
+`OPENROUTER_API_KEY`, then `config.php` next to `ask.php`, then the
+WordPress option `wprag_openrouter_key`. Nothing to configure if that
+option is already set. `.htaccess` turns ModPagespeed off (the box's
+ModPagespeed can otherwise serve an empty page).
+
+Box checks before first use:
+
+```bash
+which ffmpeg yt-dlp   # yt-dlp is already on the box; ffmpeg decides
+                      # whether live-frame grabs work — without it the
+                      # YouTube cams fall back to thumbnails, the rest
+                      # of the app is unaffected
+```
+
+Windy (65,000 cameras) stays off until a free key is pasted into
+`windy-config.php` (from https://api.windy.com/keys) — the 27
+built-in cameras work without it.
+
 ## Cameras in v1 — 27 verified
 
 | Source | Count | Frame type |
