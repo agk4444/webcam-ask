@@ -96,8 +96,10 @@ palm.php). Cost measured in testing: ~$0.00004–0.00006 per question
 
 ## Files
 
-- `index.html` — directory (search + category filters) + camera detail
-  with frame, freshness note, Ask box, watch links
+- `index.html` — directory (search + category filters) + camera detail:
+  live YouTube player for video cams (official embed, autoplay muted),
+  the frame the model answers about underneath it, auto-refreshing
+  stills on their refresh schedule, Ask box, watch links
 - `cams.json` — the 27 verified cameras
 - `lib.php` — shared frame fetching (still / liveframe / thumbnail)
 - `frame.php` — serves the current frame as JPEG with
