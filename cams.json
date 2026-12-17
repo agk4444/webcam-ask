@@ -391,7 +391,8 @@
   "region": "North America",
   "source": "Caltrans",
   "stillUrl": "https://cwwp2.dot.ca.gov/data/d4/cctv/image/tvd32i80baybridgesastowereast/tvd32i80baybridgesastowereast.jpg",
-  "type": "still"
+  "type": "video",
+  "streamUrl": "https://wzmedia.dot.ca.gov/D4/W80_at_SAS_Tower.stream/playlist.m3u8"
  },
  {
   "category": "traffic",
@@ -403,7 +404,8 @@
   "region": "North America",
   "source": "Caltrans",
   "stillUrl": "https://cwwp2.dot.ca.gov/data/d4/cctv/image/tvd33i80baybridgesastowerwest/tvd33i80baybridgesastowerwest.jpg",
-  "type": "still"
+  "type": "video",
+  "streamUrl": "https://wzmedia.dot.ca.gov/D4/E80_at_SAS_Tower.stream/playlist.m3u8"
  },
  {
   "category": "traffic",
@@ -415,7 +417,8 @@
   "region": "North America",
   "source": "Caltrans",
   "stillUrl": "https://cwwp2.dot.ca.gov/data/d4/cctv/image/tv322i280us101/tv322i280us101.jpg",
-  "type": "still"
+  "type": "video",
+  "streamUrl": "https://wzmedia.dot.ca.gov/D4/N280_at_JCT_101.stream/playlist.m3u8"
  },
  {
   "category": "traffic",
@@ -427,7 +430,8 @@
   "region": "North America",
   "source": "Caltrans",
   "stillUrl": "https://cwwp2.dot.ca.gov/data/d7/cctv/image/i10101mcclurewest/i10101mcclurewest.jpg",
-  "type": "still"
+  "type": "video",
+  "streamUrl": "https://wzmedia.dot.ca.gov/D7/CCTV-101.stream/playlist.m3u8"
  },
  {
   "category": "traffic",
@@ -451,6 +455,95 @@
   "region": "North America",
   "source": "Caltrans",
   "stillUrl": "https://cwwp2.dot.ca.gov/data/d7/cctv/image/i405323i605/i405323i605.jpg",
-  "type": "still"
+  "type": "video",
+  "streamUrl": "https://wzmedia.dot.ca.gov/D7/CCTV-323.stream/playlist.m3u8"
+ },
+ {
+  "id": "wv-i64-montrose-charleston",
+  "name": "I-64 at Montrose Interchange",
+  "location": "Charleston, West Virginia, USA",
+  "region": "North America",
+  "category": "traffic",
+  "source": "WVDOT WV511",
+  "type": "video",
+  "streamUrl": "https://vtc1.roadsummary.com/rtplive/CAM013/playlist.m3u8",
+  "pageUrl": "https://www.wv511.org/flowplayeri.aspx?CAMID=CAM013"
+ },
+ {
+  "id": "wv-i64-lotto-charleston",
+  "name": "I-64 at Lotto Building",
+  "location": "Charleston, West Virginia, USA",
+  "region": "North America",
+  "category": "traffic",
+  "source": "WVDOT WV511",
+  "type": "video",
+  "streamUrl": "https://vtc1.roadsummary.com/rtplive/CAM038/playlist.m3u8",
+  "pageUrl": "https://www.wv511.org/flowplayeri.aspx?CAMID=CAM038"
+ },
+ {
+  "id": "wv-i77-greenbrier-charleston",
+  "name": "I-77 at Greenbrier Exit",
+  "location": "Charleston, West Virginia, USA",
+  "region": "North America",
+  "category": "traffic",
+  "source": "WVDOT WV511",
+  "type": "video",
+  "streamUrl": "https://vtc1.roadsummary.com/rtplive/CAM008/playlist.m3u8",
+  "pageUrl": "https://www.wv511.org/flowplayeri.aspx?CAMID=CAM008"
+ },
+ {
+  "id": "wv-i77-turnpike-58",
+  "name": "I-77 at mile 58.5, Turnpike",
+  "location": "Fayette County, West Virginia, USA",
+  "region": "North America",
+  "category": "traffic",
+  "source": "WVDOT WV511",
+  "type": "video",
+  "streamUrl": "https://vtc1.roadsummary.com/rtplive/CAM106/playlist.m3u8",
+  "pageUrl": "https://www.wv511.org/flowplayeri.aspx?CAMID=CAM106"
+ },
+ {
+  "id": "wv-us19-new-river-gorge",
+  "name": "US-19 at New River Gorge Bridge",
+  "location": "New River Gorge, West Virginia, USA",
+  "region": "North America",
+  "category": "traffic",
+  "source": "WVDOT WV511",
+  "type": "video",
+  "streamUrl": "https://vtc1.roadsummary.com/rtplive/CAM046/playlist.m3u8",
+  "pageUrl": "https://www.wv511.org/flowplayeri.aspx?CAMID=CAM046"
+ },
+ {
+  "id": "wv-i81-martinsburg",
+  "name": "I-81 at mile 0.5",
+  "location": "Berkeley County, West Virginia, USA",
+  "region": "North America",
+  "category": "traffic",
+  "source": "WVDOT WV511",
+  "type": "video",
+  "streamUrl": "https://vtc1.roadsummary.com/rtplive/CAM117/playlist.m3u8",
+  "pageUrl": "https://www.wv511.org/flowplayeri.aspx?CAMID=CAM117"
+ },
+ {
+  "id": "wv-i64-hal-greer-huntington",
+  "name": "I-64 at Hal Greer Interchange",
+  "location": "Huntington, West Virginia, USA",
+  "region": "North America",
+  "category": "traffic",
+  "source": "WVDOT WV511",
+  "type": "video",
+  "streamUrl": "https://vtc1.roadsummary.com/rtplive/CAM011/playlist.m3u8",
+  "pageUrl": "https://www.wv511.org/flowplayeri.aspx?CAMID=CAM011"
+ },
+ {
+  "id": "wv-i79-clarksburg",
+  "name": "I-79 at mile 119",
+  "location": "Clarksburg, West Virginia, USA",
+  "region": "North America",
+  "category": "traffic",
+  "source": "WVDOT WV511",
+  "type": "video",
+  "streamUrl": "https://vtc1.roadsummary.com/rtplive/CAM028/playlist.m3u8",
+  "pageUrl": "https://www.wv511.org/flowplayeri.aspx?CAMID=CAM028"
  }
 ]

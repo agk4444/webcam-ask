@@ -97,11 +97,14 @@ palm.php). Cost measured in testing: ~$0.00004–0.00006 per question
 ## Files
 
 - `index.html` — directory (search + category filters) + camera detail:
-  live YouTube player for video cams (official embed, autoplay muted),
+  live YouTube player for video cams (official embed, autoplay muted)
+  and an HLS player (hls.js, native on Safari) for traffic video cams,
   the frame the model answers about underneath it, auto-refreshing
   stills on their refresh schedule, Ask box, watch links
 - `cams.json` — the 27 verified cameras
-- `lib.php` — shared frame fetching (still / liveframe / thumbnail)
+- `lib.php` — shared frame fetching (still / liveframe / thumbnail),
+  plus `hls_frame()` — one ffmpeg frame grab from an HLS stream for
+  type "video" cams
 - `frame.php` — serves the current frame as JPEG with
   `X-Frame-Source` / `X-Frame-Age-Minutes` headers
 - `ask.php` — vision Q&A endpoint
@@ -109,6 +112,36 @@ palm.php). Cost measured in testing: ~$0.00004–0.00006 per question
   (needs a key; see below)
 - `bin/yt-dlp` — standalone yt-dlp binary used for live-frame grabs (not committed to the repo; on the box it is already installed, so no download is needed there — point `YT_DLP` at the box binary if it is not on PATH)
 - `live-cam-sources-research.md` — the source research behind v1
+
+## Live video traffic cams (Dec 17, 2026)
+
+13 of the traffic cams play live HLS video in the detail view
+(`type: "video"`, `streamUrl` = the `.m3u8`, hls.js 1.6.10 from CDN,
+native HLS on Safari). `ask.php`/`frame.php` get their frame from the
+same stream with one ffmpeg grab (`hls_frame()` in `lib.php`).
+
+- **West Virginia WV511 — 8 cams** (Charleston I-64/I-77, Turnpike,
+  New River Gorge Bridge, I-81 Martinsburg, Huntington, Clarksburg).
+  Unauthenticated HLS at `vtc1.roadsummary.com/rtplive/CAM###/playlist.m3u8`;
+  the inventory (132 cams, all flagged streaming) comes from the public
+  `wv511.org/wsvc/gmap.asmx/buildCamerasJSONjs` endpoint. Caveat: the
+  flag lies — several inventory cams' playlists fail (camera hardware
+  offline), so every cam added here was verified live twice over, and
+  frame grabs were tested with ffmpeg. Re-check before adding more.
+- **Caltrans — 5 cams upgraded from still to video** (Bay Bridge east/west,
+  I-280/US-101, I-10 Santa Monica, I-405 Long Beach). Streams from the
+  public per-district `cctvStatusD04/D07.json`
+  (`imageData.streamingVideoURL`, `wzmedia.dot.ca.gov`). Their `stillUrl`
+  stays as the fallback when a frame grab fails. US-101 downtown LA
+  stays a still: its stream (`CCTV-595`) returned an empty playlist on
+  two checks.
+- **Not video:** Oregon TripCheck's TrafficLand URLs return 5-second
+  refresh PNG stills, not HLS (tokens in `TrafficVideo.js` are stable
+  across re-downloads, but the endpoint is a still). Florida FL511
+  video needs a per-session secure-token exchange
+  (`/Camera/GetVideoUrl` → POST to `divas.cloud`) — no static stream
+  URL exists, so it cannot go in `cams.json` as-is; that would need a
+  server-side token flow and is not built.
 
 ## Windy Webcams — 65,000 more cameras (needs a free key)
 

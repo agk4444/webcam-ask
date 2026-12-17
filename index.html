@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ask a Cam — live webcams, ask the picture</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.6.10/dist/hls.min.js"></script>
 <style>
   body{font-family:system-ui,sans-serif;max-width:1000px;margin:0 auto;padding:20px;background:#111827;color:#f3f4f6}
   h1{font-size:26px;margin:0 0 4px}
@@ -27,6 +28,7 @@
   #detail{display:none;background:#1f2937;border-radius:12px;padding:16px;margin-bottom:24px}
   #detail img{width:100%;border-radius:8px;margin-bottom:10px;background:#000}
   #detail iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:8px;margin-bottom:10px;background:#000}
+  #detail video{width:100%;aspect-ratio:16/9;border:0;border-radius:8px;margin-bottom:10px;background:#000}
   #dFrameLabel{color:#9ca3af;font-size:13px;margin-bottom:6px;display:none}
   #detail h2{margin:0 0 4px;font-size:20px}
   #detail .meta{color:#9ca3af;font-size:13px;margin-bottom:12px}
@@ -74,15 +76,16 @@
 <div class="windy" id="windyBox"><b>Windy Webcams — 65,000 more cameras</b><br>
 <span id="windyStatus">Checking whether a Windy API key is configured…</span></div>
 
-<p class="note">YouTube cameras play live video in the detail view; the still frame underneath is what the model looks at when you ask. National-park stills (and traffic cams) refresh themselves on their own schedule while the camera is open. For YouTube cameras the app first tries to grab a frame from the live stream itself; when that isn't possible it falls back to the stream thumbnail, which can lag the live picture. Answers always describe the frame shown, and the answer says which kind of frame it was.</p>
+<p class="note">YouTube cameras and traffic video cameras play live video in the detail view; the still frame underneath is what the model looks at when you ask. National-park stills (and still traffic cams) refresh themselves on their own schedule while the camera is open. For YouTube cameras the app first tries to grab a frame from the live stream itself; when that isn't possible it falls back to the stream thumbnail, which can lag the live picture. Answers always describe the frame shown, and the answer says which kind of frame it was.</p>
 
 <script>
-var CAMS=[], sel=null, catFilter='all', refreshTimer=null;
+var CAMS=[], sel=null, catFilter='all', refreshTimer=null, hlsPlayer=null;
 var CATS=[['all','All'],['park','National parks'],['city','Cities'],['beach','Beaches'],['volcano','Volcanoes'],['wildlife','Wildlife'],['ocean','Oceans'],['traffic','Traffic']];
 
 function previewUrl(c){
   if(c.type==='still') return c.stillUrl;
   if(c.type==='youtube') return 'https://i.ytimg.com/vi/'+c.videoId+'/hqdefault.jpg';
+  if(c.type==='video') return c.stillUrl ? c.stillUrl : 'frame.php?cam='+encodeURIComponent(c.id);
   return '';
 }
 function badge(c){
@@ -138,9 +141,26 @@ function select(id){
   // Live video for YouTube cams (official embed, autoplay muted); the
   // still frame underneath stays — that is what the model answers about.
   var player=document.getElementById('dPlayer');
+  if(hlsPlayer){ try{ hlsPlayer.destroy(); }catch(e){} hlsPlayer=null; }
   if(c.type==='youtube'){
     player.innerHTML='<iframe src="https://www.youtube.com/embed/'+c.videoId+'?autoplay=1&mute=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
     document.getElementById('dFrameLabel').style.display='block';
+  } else if(c.type==='video'){
+    // Direct HLS traffic stream (WV511, Caltrans): hls.js everywhere
+    // except Safari, which plays HLS natively. The frame underneath
+    // stays — that is what the model answers about.
+    player.innerHTML='<video id="dVideo" controls autoplay muted playsinline></video>';
+    document.getElementById('dFrameLabel').style.display='block';
+    var v=document.getElementById('dVideo');
+    if(window.Hls && Hls.isSupported()){
+      hlsPlayer=new Hls({maxBufferLength:30});
+      hlsPlayer.loadSource(c.streamUrl);
+      hlsPlayer.attachMedia(v);
+    } else if(v.canPlayType('application/vnd.apple.mpegurl')){
+      v.src=c.streamUrl;
+    } else {
+      player.innerHTML='<p style="color:#9ca3af">Your browser cannot play this live stream — the frame below is still current.</p>';
+    }
   } else {
     player.innerHTML='';
     document.getElementById('dFrameLabel').style.display='none';
