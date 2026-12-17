@@ -46,7 +46,7 @@ which ffmpeg yt-dlp   # yt-dlp is already on the box; ffmpeg decides
 
 Windy (65,000 cameras) is live since Dec 17, 2026: the free key is in
 `windy-config.php` on the box, and the page has a Windy browser
-(category search, player, Ask). The 47 built-in cameras work without
+(category search, player, Ask). The 63 built-in cameras work without
 it.
 
 ## Cameras in v1 — 27 verified
@@ -104,7 +104,7 @@ palm.php). Cost measured in testing: ~$0.00004–0.00006 per question
   underneath it, auto-refreshing stills on their refresh schedule, Ask
   box, watch links — the Windy Webcams browser (category search,
   paging, player/still detail, Ask) lives on the Windy tab
-- `cams.json` — the 47 cameras
+- `cams.json` — the 63 cameras
 - `lib.php` — shared frame fetching (still / liveframe / thumbnail /
   windy), plus `hls_frame()` — one ffmpeg frame grab from an HLS stream for
   type "video" cams — plus `windy_get_cam()` — resolves `windy-<id>`
@@ -119,26 +119,43 @@ palm.php). Cost measured in testing: ~$0.00004–0.00006 per question
 
 ## Live video traffic cams (Dec 17, 2026)
 
-13 of the traffic cams play live HLS video in the detail view
+25 of the traffic cams play live HLS video in the detail view
 (`type: "video"`, `streamUrl` = the `.m3u8`, hls.js 1.6.10 from CDN,
 native HLS on Safari). `ask.php`/`frame.php` get their frame from the
 same stream with one ffmpeg grab (`hls_frame()` in `lib.php`).
 
-- **West Virginia WV511 — 8 cams** (Charleston I-64/I-77, Turnpike,
-  New River Gorge Bridge, I-81 Martinsburg, Huntington, Clarksburg).
-  Unauthenticated HLS at `vtc1.roadsummary.com/rtplive/CAM###/playlist.m3u8`;
-  the inventory (132 cams, all flagged streaming) comes from the public
+- **West Virginia WV511 — 14 cams** (Charleston I-64/I-77, Turnpike,
+  New River Gorge Bridge, I-81 Martinsburg, Huntington, Clarksburg,
+  plus I-81 King St, I-79 Braxton, I-64 Dunbar, I-77 miles 66 and
+  130). Unauthenticated HLS at
+  `vtc1.roadsummary.com/rtplive/CAM###/playlist.m3u8`; the inventory
+  (132 cams, all flagged streaming) comes from the public
   `wv511.org/wsvc/gmap.asmx/buildCamerasJSONjs` endpoint. Caveat: the
   flag lies — several inventory cams' playlists fail (camera hardware
   offline), so every cam added here was verified live twice over, and
   frame grabs were tested with ffmpeg. Re-check before adding more.
-- **Caltrans — 5 cams upgraded from still to video** (Bay Bridge east/west,
-  I-280/US-101, I-10 Santa Monica, I-405 Long Beach). Streams from the
-  public per-district `cctvStatusD04/D07.json`
-  (`imageData.streamingVideoURL`, `wzmedia.dot.ca.gov`). Their `stillUrl`
-  stays as the fallback when a frame grab fails. US-101 downtown LA
-  stays a still: its stream (`CCTV-595`) returned an empty playlist on
-  two checks.
+  Of the 132 probed Dec 17, 38 playlists were live; the rest (incl.
+  CAM130 East River Mountain Tunnel, CAM092 I-79/I-68, CAM041 I-77
+  Beckley) still return 204/empty playlists.
+- **Caltrans — 11 cams with video** (Bay Bridge east/west, I-280/US-101,
+  I-10 Santa Monica, I-405 Long Beach, plus I-5 at Hwy 50 and I-80 at
+  Truxel in Sacramento, I-10 at I-15 Ontario, I-15 at SR-91 Corona,
+  I-5 at SR-55 Tustin, I-580 at Flynn Rd over Altamont Pass). Streams
+  from the public per-district `cctv/cctvStatusDXX.json`
+  (`imageData.streamingVideoURL`, `wzmedia.dot.ca.gov` — note the
+  `/cctv/` path segment; the bare `cctvStatusDXX.json` 500s). Their
+  `stillUrl` stays as the fallback when a frame grab fails. US-101
+  downtown LA stays a still: its stream (`CCTV-595`) returned an
+  empty playlist on two checks.
+- **Traffic stills — 11 cams:** Oregon TripCheck 6 (I-5 Portland
+  Naito + Interstate Bridge, I-84 Multnomah Falls + Hood River, I-5
+  Salem Exit 258, I-5 Medford Barnett Rd — inventory at
+  `tripcheck.com/Scripts/map/data/cctvinventory.js`, images at
+  `tripcheck.com/RoadCams/cams/<filename>`) and WSDOT 4 (I-5 Mercer +
+  Roanoke Seattle, I-5 Pacific Ave Tacoma, I-405 at I-90 Factoria
+  Bellevue — inventory at the public
+  `wsdot.wa.gov/Traffic/api/HighwayCameras/rss.aspx`, images at
+  `images.wsdot.wa.gov/<region>/<route>vc<milepost>.jpg`).
 - **Not video:** Oregon TripCheck's TrafficLand URLs return 5-second
   refresh PNG stills, not HLS (tokens in `TrafficVideo.js` are stable
   across re-downloads, but the endpoint is a still). Florida FL511
