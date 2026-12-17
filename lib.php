@@ -3,7 +3,7 @@
  * Ask a Cam — shared frame fetching.
  *
  * fetch_frame($cam) returns:
- *   array('ok'=>true, 'bytes'=>..., 'source'=>'still'|'liveframe'|'thumbnail',
+ *   array('ok'=>true, 'bytes'=>..., 'source'=>'still'|'liveframe'|'thumbnail'|'windy',
  *         'age_minutes'=>int|null, 'frame_url'=>string)
  * or array('ok'=>false, 'error'=>...).
  *
@@ -17,6 +17,12 @@
  *  - 'thumbnail': the YouTube thumbnail (i.ytimg.com). A recent still,
  *    NOT a guaranteed live frame — it can lag by minutes or be a fixed
  *    poster. The UI must label it as such.
+ *  - 'windy': a Windy Webcams still, fetched just now from the
+ *    tokenised image URL the API returned for this request. Age is
+ *    unknown (report null, never 0): the still itself may be minutes
+ *    old. Windy cams are not in cams.json — find_cam() resolves ids
+ *    starting with "windy-" live from the Windy API v3 (see
+ *    windy_get_cam() below).
  *
  * yt-dlp frame grabs sit outside YouTube's ToS (downloading not
  * expressly authorised). It is best-effort here, with thumbnail
@@ -154,6 +160,22 @@ function hls_frame($stream_url)
 
 function fetch_frame($cam)
 {
+    if ($cam['type'] === 'windy' && !empty($cam['stillUrl'])) {
+        // Windy still: tokenised URL, fetched immediately, never
+        // stored. Age is unknown — report null, never 0.
+        $bytes = http_get($cam['stillUrl'], $lm, 25);
+        if ($bytes !== false) {
+            return array(
+                'ok' => true,
+                'bytes' => downscale($bytes),
+                'source' => 'windy',
+                'age_minutes' => null,
+                'frame_url' => $cam['stillUrl'],
+            );
+        }
+        return array('ok' => false, 'error' => 'Windy still image unavailable for this camera right now.');
+    }
+
     if ($cam['type'] === 'video' && !empty($cam['streamUrl'])) {
         $live = hls_frame($cam['streamUrl']);
         if ($live !== false) {
@@ -226,11 +248,89 @@ function load_cams()
     return is_array($cams) ? $cams : array();
 }
 
+// ---- Windy Webcams (type "windy") ----
+// A Windy cam is not in cams.json: it resolves live from the Windy
+// Webcams API v3 by numeric id (our id is "windy-<digits>"). The key
+// resolves exactly like windy.php does (env, then windy-config.php).
+// The still URL the API returns is tokenised and expires after 10
+// minutes on the free tier, so callers must fetch it immediately.
+// This is the minimal copy fetch_frame()/ask.php need; the canonical
+// field mapping lives in windy.php's normalise_cam().
+function windy_api_key()
+{
+    $key = getenv('WINDY_API_KEY');
+    if ($key !== false && $key !== '') {
+        return $key;
+    }
+    $cfg = __DIR__ . '/windy-config.php';
+    if (file_exists($cfg)) {
+        require_once $cfg;
+        if (defined('WINDY_API_KEY') && WINDY_API_KEY !== '') {
+            return WINDY_API_KEY;
+        }
+    }
+    return '';
+}
+
+function windy_get_cam($digits)
+{
+    $key = windy_api_key();
+    if ($key === '') {
+        return null;
+    }
+    $url = 'https://api.windy.com/webcams/api/v3/webcams/' . $digits
+        . '?include=location,images,urls,player,categories&lang=en';
+    $ch = curl_init($url);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 25);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, array('x-windy-api-key: ' . $key));
+    $raw = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($raw === false || $code !== 200) {
+        return null;
+    }
+    $data = json_decode($raw, true);
+    $w = isset($data['result']) ? $data['result'] : $data;
+    if (!is_array($w)) {
+        return null;
+    }
+    $img = null;
+    if (isset($w['images']['current']['preview'])) {
+        $img = $w['images']['current']['preview'];
+    } elseif (isset($w['images']['current']['url'])) {
+        $img = $w['images']['current']['url'];
+    }
+    if ($img === null) {
+        return null; // no still to answer about
+    }
+    $loc = isset($w['location']) ? $w['location'] : array();
+    $place = trim(implode(', ', array_filter(array(
+        isset($loc['city']) ? $loc['city'] : '',
+        isset($loc['region']) ? $loc['region'] : '',
+        isset($loc['country']) ? $loc['country'] : '',
+    ))));
+    return array(
+        'id' => 'windy-' . $digits,
+        'name' => isset($w['title']) ? $w['title'] : 'Windy webcam',
+        'location' => $place,
+        'source' => 'Windy Webcams',
+        'type' => 'windy',
+        'stillUrl' => $img,
+    );
+}
+
 function find_cam($id)
 {
     foreach (load_cams() as $c) {
         if ($c['id'] === $id) {
             return $c;
+        }
+    }
+    if (strpos($id, 'windy-') === 0) {
+        $digits = preg_replace('/[^0-9]/', '', $id);
+        if ($digits !== '') {
+            return windy_get_cam($digits);
         }
     }
     return null;
