@@ -44,9 +44,10 @@ which ffmpeg yt-dlp   # yt-dlp is already on the box; ffmpeg decides
                       # of the app is unaffected
 ```
 
-Windy (65,000 cameras) stays off until a free key is pasted into
-`windy-config.php` (from https://api.windy.com/keys) — the 27
-built-in cameras work without it.
+Windy (65,000 cameras) is live since Dec 17, 2026: the free key is in
+`windy-config.php` on the box, and the page has a Windy browser
+(category search, player, Ask). The 47 built-in cameras work without
+it.
 
 ## Cameras in v1 — 27 verified
 
@@ -100,11 +101,14 @@ palm.php). Cost measured in testing: ~$0.00004–0.00006 per question
   live YouTube player for video cams (official embed, autoplay muted)
   and an HLS player (hls.js, native on Safari) for traffic video cams,
   the frame the model answers about underneath it, auto-refreshing
-  stills on their refresh schedule, Ask box, watch links
-- `cams.json` — the 27 verified cameras
-- `lib.php` — shared frame fetching (still / liveframe / thumbnail),
-  plus `hls_frame()` — one ffmpeg frame grab from an HLS stream for
-  type "video" cams
+  stills on their refresh schedule, Ask box, watch links — plus the
+  Windy Webcams browser section (category search, paging, player/still
+  detail, Ask) below the built-in directory
+- `cams.json` — the 47 cameras
+- `lib.php` — shared frame fetching (still / liveframe / thumbnail /
+  windy), plus `hls_frame()` — one ffmpeg frame grab from an HLS stream for
+  type "video" cams — plus `windy_get_cam()` — resolves `windy-<id>`
+  live from the Windy API for Ask/frame
 - `frame.php` — serves the current frame as JPEG with
   `X-Frame-Source` / `X-Frame-Age-Minutes` headers
 - `ask.php` — vision Q&A endpoint
@@ -145,28 +149,40 @@ same stream with one ffmpeg grab (`hls_frame()` in `lib.php`).
 
 ## Windy Webcams — 65,000 more cameras (needs a free key)
 
-The Windy integration is written and waiting in `windy.php`. To enable
-it:
+The Windy browser lives on the page: pick a category, search, page
+through results with More, click a camera for its live player (when
+the player URL is an embed) or still image, and Ask about it like any
+other camera. The v3 list endpoint has no text search, so filtering
+is by category only. To enable it:
 
 1. Create a free account at https://api.windy.com and generate a
    **Webcams API key** at https://api.windy.com/keys.
 2. Paste the key into `windy-config.php (copy from windy-config.example.php)` (`WINDY_API_KEY`), or set the
    `WINDY_API_KEY` environment variable.
-3. Reload the app — the Windy box on the page will report the
-   connection, and `windy.php` serves:
+3. Reload the app — the Windy section will report the connection and
+   offer the category search, and `windy.php` serves:
    - `?action=list&categories=beach&limit=20&offset=0` — list/search
    - `?action=get&id=<webcamId>` — one webcam
    - `?action=nearby&lat=..&lon=..&radius=50` — cameras near a place
    - `?action=categories|country|regions|cities` — reference data
+
+Ask works for Windy cams too: `lib.php` resolves ids starting with
+`windy-` live from the API (`windy_get_cam()`), fetches the tokenised
+still immediately, and runs the same Ask flow. The frame is labelled
+`windy` with age unknown — never 0. Without a key, `windy.php`
+answers 501 and the section shows the not-enabled message instead
+of the browser.
 
 Notes: the v3 API authenticates with the `x-windy-api-key` header.
 Image URLs are tokenised and expire after **10 minutes on the free
 tier** — re-request on every page load, never cache them. The free
 tier caps listing offset at 1,000, so enumerate by region/bounding
 box rather than paging the whole 65k catalogue. Attribution to
-windy.com is required. The code is written from the public v3 docs
-and is **untested against the live API** (no key yet) — response
-fields are parsed defensively, and API errors are returned verbatim.
+windy.com is required. Tested against the live API Dec 17, 2026
+(categories + list return real data; the list endpoint returns no
+numeric `id` field — the id is taken from the record's detail/player
+URLs, see `windy_numeric_id()` in `windy.php`). Response fields are
+parsed defensively, and API errors are returned verbatim.
 
 ## Known caveats
 

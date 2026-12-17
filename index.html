@@ -44,6 +44,8 @@
   .note{color:#9ca3af;font-size:13px;margin-top:20px;line-height:1.6}
   .windy{border:1px dashed #4b5563;border-radius:10px;padding:14px;margin-bottom:24px;color:#9ca3af;font-size:14px;line-height:1.6}
   .windy b{color:#f3f4f6}
+  #windySection h2{margin:0 0 4px;font-size:20px}
+  #windySection select{padding:10px 12px;border-radius:8px;border:1px solid #374151;background:#1f2937;color:#fff;font-size:15px}
 </style>
 </head>
 <body>
@@ -73,10 +75,22 @@
   <div class="watch" id="dWatch"></div>
 </div>
 
-<div class="windy" id="windyBox"><b>Windy Webcams — 65,000 more cameras</b><br>
-<span id="windyStatus">Checking whether a Windy API key is configured…</span></div>
+<div id="windySection">
+  <h2>Windy Webcams</h2>
+  <p class="sub">Browse 65,000 cameras from Windy Webcams — pick a category and search.</p>
+  <div class="windy" id="windyStatus">Checking whether a Windy API key is configured…</div>
+  <div id="windyControls" style="display:none">
+    <div class="toolbar">
+      <select id="windyCat" aria-label="Windy category"></select>
+      <button class="go" id="windyLoad">Search</button>
+    </div>
+  </div>
+  <div class="cams" id="windyCams"></div>
+  <div class="count" id="windyCount"></div>
+  <button class="go" id="windyMore" style="display:none">More</button>
+</div>
 
-<p class="note">YouTube cameras and traffic video cameras play live video in the detail view; the still frame underneath is what the model looks at when you ask. National-park stills (and still traffic cams) refresh themselves on their own schedule while the camera is open. For YouTube cameras the app first tries to grab a frame from the live stream itself; when that isn't possible it falls back to the stream thumbnail, which can lag the live picture. Answers always describe the frame shown, and the answer says which kind of frame it was.</p>
+<p class="note">YouTube cameras and traffic video cameras play live video in the detail view; the still frame underneath is what the model looks at when you ask. National-park stills (and still traffic cams) refresh themselves on their own schedule while the camera is open. Windy still images are tokenised and expire after 10 minutes, so they are fetched fresh every time a Windy camera is opened. For YouTube cameras the app first tries to grab a frame from the live stream itself; when that isn't possible it falls back to the stream thumbnail, which can lag the live picture. Answers always describe the frame shown, and the answer says which kind of frame it was.</p>
 
 <script>
 var CAMS=[], sel=null, catFilter='all', refreshTimer=null, hlsPlayer=null;
@@ -124,6 +138,7 @@ function renderGrid(){
 function freshLabel(src, age){
   if(src==='still') return age===null?'Frame: the camera\u2019s own still image.':'Frame: the camera\u2019s own still, captured '+age+' minute'+(age===1?'':'s')+' ago.';
   if(src==='liveframe') return 'Frame: grabbed from the live stream seconds ago.';
+  if(src==='windy') return 'Frame: Windy still, fetched just now (age unknown).';
   return 'Frame: stream thumbnail — may lag the live picture by minutes.';
 }
 function select(id){
@@ -205,7 +220,9 @@ function ask(){
       if(d.error){ out.innerHTML='<p>'+d.error+'</p>'; return; }
       var f=d.frame_source==='still'
         ? 'Frame: camera still'+(d.frame_age_minutes!==null?', '+d.frame_age_minutes+' min old':'')
-        : (d.frame_source==='liveframe' ? 'Frame: live, just captured' : 'Frame: thumbnail (may be stale)');
+        : (d.frame_source==='liveframe' ? 'Frame: live, just captured'
+        : (d.frame_source==='windy' ? 'Frame: Windy still, just fetched'
+        : 'Frame: thumbnail (may be stale)'));
       out.innerHTML='<p>'+d.answer.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</p>'
         +'<small>'+d.camera+' · '+f+' · model '+d.model
         +(d.cost!==null?' · cost $'+Number(d.cost).toFixed(6):'')+'</small>';
@@ -221,13 +238,138 @@ fetch('cams.json').then(function(r){return r.json();}).then(function(d){
   CAMS=d; renderCats(); renderGrid();
   if(d.length) select(d[0].id);
 });
+// ---- Windy Webcams browser ----
+// The Windy v3 list endpoint has no text search: filter by category
+// (and page with limit/offset; the free tier caps offset at 1,000).
+var windyOffset=0, windyLimit=20, windyCat='', windyBusy=false;
+
+function windyEmbedUrl(player){
+  // player.live is the iframe embed URL in v3 (a string on the
+  // webcams.windy.com player domain). Only embed that domain: a
+  // windy.com detail page is a link, not an embed.
+  if(!player) return null;
+  var live=player.live;
+  if(live && typeof live==='object') live=live.embed;
+  if(typeof live!=='string') return null;
+  if(live.indexOf('https://webcams.windy.com/')===0) return live;
+  return null;
+}
+function windyPlayerLink(player){
+  if(!player) return null;
+  var live=player.live;
+  if(live && typeof live==='object') live=live.embed;
+  return (typeof live==='string' && live.indexOf('http')===0) ? live : null;
+}
+function windyCategories(d){
+  var list=Array.isArray(d)?d:(d&&Array.isArray(d.result)?d.result:[]);
+  return list.map(function(c){
+    return {id:(c&&c.id!==undefined)?String(c.id):'', name:(c&&c.name)?c.name:String(c)};
+  }).filter(function(c){ return c.id!==''; });
+}
+function windyListItems(d){
+  var items=(d&&d.result&&Array.isArray(d.result.webcams))?d.result.webcams
+    :(d&&Array.isArray(d.webcams)?d.webcams
+    :(d&&Array.isArray(d.cameras)?d.cameras:[]));
+  var total=(d&&d.result&&d.result.total!==undefined)?d.result.total
+    :(d&&d.total!==undefined?d.total:null);
+  return {cameras:items, total:total};
+}
+function windyCardHtml(c){
+  var img=c.stillUrl||'';
+  var name=(c.name||'Windy webcam').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  var loc=((c.location||'')+' · Windy Webcams').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  return '<img loading="lazy" src="'+img+'" alt="" onerror="this.style.display=\'none\'">'
+    +'<div>'+name+'<br><small>'+loc+'</small><br><span class="badge fresh">Windy</span></div>';
+}
+function windyRenderCards(list, append){
+  var wrap=document.getElementById('windyCams');
+  if(!append) wrap.innerHTML='';
+  list.forEach(function(c){
+    var el=document.createElement('div');
+    el.className='cam';
+    el.innerHTML=windyCardHtml(c);
+    el.onclick=function(){ selectWindy(c.id); };
+    wrap.appendChild(el);
+  });
+}
+function windySearch(reset){
+  if(windyBusy) return;
+  if(reset){ windyOffset=0; windyCat=document.getElementById('windyCat').value; }
+  windyBusy=true;
+  document.getElementById('windyMore').style.display='none';
+  document.getElementById('windyCount').textContent='Searching Windy…';
+  var q='windy.php?action=list&limit='+windyLimit+'&offset='+windyOffset;
+  if(windyCat) q+='&categories='+encodeURIComponent(windyCat);
+  fetch(q).then(function(r){return r.json();}).then(function(d){
+    if(d.error){ throw new Error(d.error); }
+    var res=windyListItems(d);
+    windyRenderCards(res.cameras, !reset);
+    windyOffset+=res.cameras.length;
+    var shown=document.getElementById('windyCams').children.length;
+    document.getElementById('windyCount').textContent=shown+' Windy cameras shown'
+      +(res.total!==null?' of about '+res.total:'');
+    document.getElementById('windyMore').style.display=
+      (res.cameras.length===windyLimit && windyOffset<1000)?'':'none';
+  }).catch(function(e){
+    document.getElementById('windyCount').textContent='Windy search failed — '+e.message;
+  }).finally(function(){ windyBusy=false; });
+}
+function selectWindy(id){
+  sel=id;
+  renderGrid();
+  var d=document.getElementById('detail'); d.style.display='block';
+  document.getElementById('dTitle').textContent='Loading…';
+  document.getElementById('dMeta').textContent='Windy Webcams';
+  document.getElementById('out').innerHTML='';
+  document.getElementById('dFresh').textContent='Loading the current still…';
+  document.getElementById('dPlayer').innerHTML='';
+  document.getElementById('dFrameLabel').style.display='none';
+  if(refreshTimer) clearInterval(refreshTimer);
+  var digits=id.replace(/[^0-9]/g,'');
+  fetch('windy.php?action=get&id='+encodeURIComponent(digits))
+    .then(function(r){return r.json();}).then(function(w){
+      if(w.error) throw new Error(w.error);
+      var cam=w.camera;
+      document.getElementById('dTitle').textContent=cam.name;
+      document.getElementById('dMeta').textContent=cam.location+' · Windy Webcams';
+      var embed=windyEmbedUrl(cam.player);
+      var player=document.getElementById('dPlayer');
+      if(embed){
+        player.innerHTML='<iframe src="'+embed+'" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
+        document.getElementById('dFrameLabel').style.display='block';
+      }
+      var link=windyPlayerLink(cam.player);
+      document.getElementById('dWatch').innerHTML='<a href="'+cam.pageUrl+'" target="_blank" rel="noopener">Open on Windy</a>'
+        +((!embed && link)?' · <a href="'+link+'" target="_blank" rel="noopener">Watch the live player on Windy</a>':'');
+      loadFrame({id:id, type:'windy', refreshMins:0});
+    })
+    .catch(function(e){
+      document.getElementById('dTitle').textContent='Windy camera unavailable';
+      document.getElementById('dFresh').textContent=e.message+' — try another camera.';
+    });
+  d.scrollIntoView({behavior:'smooth',block:'start'});
+}
+// Windy browser init: categories populate the dropdown; a 501 (no
+// key) leaves the section showing the not-enabled message.
 fetch('windy.php?action=categories').then(function(r){return r.json();}).then(function(d){
   var s=document.getElementById('windyStatus');
-  if(d.error){ s.textContent='Not enabled yet — '+d.error+' Once a key is added, this box becomes a second directory with search across ~65,000 Windy cameras.'; }
-  else { s.textContent='Windy is connected. Use windy.php to search the full directory.'; }
+  if(d.error){
+    s.textContent='Not enabled yet — '+d.error+' Once a key is added, this section becomes a browser for ~65,000 Windy cameras.';
+    return;
+  }
+  var cats=windyCategories(d);
+  var sel2=document.getElementById('windyCat');
+  sel2.innerHTML='<option value="">All categories</option>';
+  cats.forEach(function(c){
+    var o=document.createElement('option'); o.value=c.id; o.textContent=c.name; sel2.appendChild(o);
+  });
+  s.textContent='Windy is connected — pick a category and search.';
+  document.getElementById('windyControls').style.display='block';
 }).catch(function(){
   document.getElementById('windyStatus').textContent='Not enabled yet — add a free Windy API key to enable search across ~65,000 cameras. See README.md.';
 });
+document.getElementById('windyLoad').onclick=function(){ windySearch(true); };
+document.getElementById('windyMore').onclick=function(){ windySearch(false); };
 </script>
 </body>
 </html>

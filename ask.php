@@ -4,14 +4,16 @@
  *
  * GET /ask.php?cam=<id>&q=<question>
  * -> JSON {"answer": "...", "model": "...", "cost": 0.000x,
- *          "frame_source": "still|liveframe|thumbnail",
+ *          "frame_source": "still|liveframe|thumbnail|windy",
  *          "frame_age_minutes": N|null, "camera": "..."}
  *
  * The frame comes from lib.php fetch_frame(): the camera's own fresh
  * still where available, else a true live frame grabbed from the
  * YouTube stream (yt-dlp + ffmpeg, best effort), else the YouTube
- * thumbnail with the stale caveat. The response says which one it was,
- * so answers are never presented as "live" when the frame wasn't.
+ * thumbnail with the stale caveat, else a Windy still fetched just
+ * now from the tokenised URL the Windy API returned (age unknown).
+ * The response says which one it was, so answers are never presented
+ * as "live" when the frame wasn't.
  *
  * Model call, two paths (same models, same prompt, same response):
  *  - Local dev: ~/workspace/custom-connectors/custom.openrouter/bin/or_chat.py
@@ -228,7 +230,9 @@ $frame_note = $frame['source'] === 'still'
         . '.'
     : ($frame['source'] === 'liveframe'
         ? 'This frame was grabbed from the live stream seconds ago.'
-        : 'This is the stream\'s thumbnail still, which may lag the live picture by minutes — describe only what you can see in it.');
+        : ($frame['source'] === 'windy'
+            ? 'This is a still image from Windy Webcams, fetched just now.'
+            : 'This is the stream\'s thumbnail still, which may lag the live picture by minutes — describe only what you can see in it.'));
 
 $prompt = "You are looking at a still frame from a live webcam: {$cam['name']}, {$cam['location']} (source: {$cam['source']}). "
     . $frame_note . ' '

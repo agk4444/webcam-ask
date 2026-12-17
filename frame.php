@@ -2,9 +2,9 @@
 /**
  * GET /frame.php?cam=<id>
  * Serves the camera's current frame as a JPEG, with freshness headers:
- *   X-Frame-Source: still | liveframe | thumbnail
+ *   X-Frame-Source: still | liveframe | thumbnail | windy
  *   X-Frame-Age-Minutes: minutes since the still was captured (stills
- *     only; empty for thumbnails, whose age is unknown)
+ *     only; empty for thumbnails and Windy stills, whose age is unknown)
  *
  * Used by the UI so the user sees exactly the frame the model will see.
  * Stills are fetched fresh from the source on every request (no caching
