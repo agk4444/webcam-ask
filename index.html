@@ -14,6 +14,9 @@
   .chips{margin-bottom:16px}
   .chips button{background:#1f2937;color:#d1d5db;font-weight:400;padding:6px 12px;margin:0 6px 6px 0;border:1px solid #374151;border-radius:20px;cursor:pointer}
   .chips button.on{background:#f59e0b;color:#111827;border-color:#f59e0b;font-weight:700}
+  .tabs{display:flex;gap:8px;margin-bottom:16px}
+  .tabs button{flex:1;padding:12px;border-radius:10px;border:1px solid #374151;background:#1f2937;color:#d1d5db;font-size:16px;cursor:pointer}
+  .tabs button.on{background:#f59e0b;color:#111827;border-color:#f59e0b;font-weight:700}
   .count{color:#9ca3af;font-size:13px;margin-bottom:12px}
   .cams{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-bottom:24px}
   .cam{border:2px solid #374151;border-radius:10px;overflow:hidden;cursor:pointer;background:#1f2937}
@@ -52,12 +55,34 @@
 <h1>Ask a Cam</h1>
 <p class="sub">Browse live cameras around the world, pick one, ask a question — a vision model looks at its current frame and answers.</p>
 
+<div class="tabs" id="tabs">
+  <button id="tabBuiltin" class="on">Built-in cameras</button>
+  <button id="tabWindy">Windy Webcams</button>
+</div>
+
+<div id="windySection" style="display:none">
+  <h2>Windy Webcams</h2>
+  <p class="sub">Browse 65,000 cameras from Windy Webcams — pick a category and search.</p>
+  <div class="windy" id="windyStatus">Checking whether a Windy API key is configured…</div>
+  <div id="windyControls" style="display:none">
+    <div class="toolbar">
+      <select id="windyCat" aria-label="Windy category"></select>
+      <button class="go" id="windyLoad">Search</button>
+    </div>
+  </div>
+  <div class="cams" id="windyCams"></div>
+  <div class="count" id="windyCount"></div>
+  <button class="go" id="windyMore" style="display:none">More</button>
+</div>
+
+<div id="builtinDir">
 <div class="toolbar">
   <input id="search" placeholder="Search cameras, places, sources…" autocomplete="off">
 </div>
 <div class="chips" id="cats"></div>
 <div class="count" id="count"></div>
 <div class="cams" id="cams"></div>
+</div>
 
 <div id="detail">
   <h2 id="dTitle"></h2>
@@ -75,26 +100,31 @@
   <div class="watch" id="dWatch"></div>
 </div>
 
-<div id="windySection">
-  <h2>Windy Webcams</h2>
-  <p class="sub">Browse 65,000 cameras from Windy Webcams — pick a category and search.</p>
-  <div class="windy" id="windyStatus">Checking whether a Windy API key is configured…</div>
-  <div id="windyControls" style="display:none">
-    <div class="toolbar">
-      <select id="windyCat" aria-label="Windy category"></select>
-      <button class="go" id="windyLoad">Search</button>
-    </div>
-  </div>
-  <div class="cams" id="windyCams"></div>
-  <div class="count" id="windyCount"></div>
-  <button class="go" id="windyMore" style="display:none">More</button>
-</div>
-
 <p class="note">YouTube cameras and traffic video cameras play live video in the detail view; the still frame underneath is what the model looks at when you ask. National-park stills (and still traffic cams) refresh themselves on their own schedule while the camera is open. Windy still images are tokenised and expire after 10 minutes, so they are fetched fresh every time a Windy camera is opened. For YouTube cameras the app first tries to grab a frame from the live stream itself; when that isn't possible it falls back to the stream thumbnail, which can lag the live picture. Answers always describe the frame shown, and the answer says which kind of frame it was.</p>
 
 <script>
-var CAMS=[], sel=null, catFilter='all', refreshTimer=null, hlsPlayer=null;
+var CAMS=[], sel=null, catFilter='all', refreshTimer=null, hlsPlayer=null, activeTab='builtin';
 var CATS=[['all','All'],['park','National parks'],['city','Cities'],['beach','Beaches'],['volcano','Volcanoes'],['wildlife','Wildlife'],['ocean','Oceans'],['traffic','Traffic']];
+
+// Tabs: Built-in directory vs Windy browser. Switching closes the open
+// camera (stops any playing video) and shows the other directory.
+function closeDetail(){
+  sel=null;
+  if(refreshTimer) clearInterval(refreshTimer);
+  if(hlsPlayer){ try{ hlsPlayer.destroy(); }catch(e){} hlsPlayer=null; }
+  document.getElementById('detail').style.display='none';
+  document.getElementById('dPlayer').innerHTML='';
+  renderGrid();
+}
+function showTab(name){
+  activeTab=name;
+  document.getElementById('tabBuiltin').className=name==='builtin'?'on':'';
+  document.getElementById('tabWindy').className=name==='windy'?'on':'';
+  document.getElementById('builtinDir').style.display=name==='builtin'?'':'none';
+  document.getElementById('windySection').style.display=name==='windy'?'':'none';
+  closeDetail();
+  window.scrollTo(0,0);
+}
 
 function previewUrl(c){
   if(c.type==='still') return c.stillUrl;
@@ -370,6 +400,8 @@ fetch('windy.php?action=categories').then(function(r){return r.json();}).then(fu
 });
 document.getElementById('windyLoad').onclick=function(){ windySearch(true); };
 document.getElementById('windyMore').onclick=function(){ windySearch(false); };
+document.getElementById('tabBuiltin').onclick=function(){ showTab('builtin'); };
+document.getElementById('tabWindy').onclick=function(){ showTab('windy'); };
 </script>
 </body>
 </html>

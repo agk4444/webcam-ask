@@ -97,13 +97,13 @@ palm.php). Cost measured in testing: ~$0.00004–0.00006 per question
 
 ## Files
 
-- `index.html` — directory (search + category filters) + camera detail:
-  live YouTube player for video cams (official embed, autoplay muted)
-  and an HLS player (hls.js, native on Safari) for traffic video cams,
-  the frame the model answers about underneath it, auto-refreshing
-  stills on their refresh schedule, Ask box, watch links — plus the
-  Windy Webcams browser section (category search, paging, player/still
-  detail, Ask) below the built-in directory
+- `index.html` — two tabs at the top (Built-in cameras / Windy
+  Webcams) + camera detail: live YouTube player for video cams
+  (official embed, autoplay muted) and an HLS player (hls.js, native
+  on Safari) for traffic video cams, the frame the model answers about
+  underneath it, auto-refreshing stills on their refresh schedule, Ask
+  box, watch links — the Windy Webcams browser (category search,
+  paging, player/still detail, Ask) lives on the Windy tab
 - `cams.json` — the 47 cameras
 - `lib.php` — shared frame fetching (still / liveframe / thumbnail /
   windy), plus `hls_frame()` — one ffmpeg frame grab from an HLS stream for
