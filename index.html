@@ -62,14 +62,24 @@
 
 <div id="windySection" style="display:none">
   <h2>Windy Webcams</h2>
-  <p class="sub">Browse 65,000 cameras from Windy Webcams — pick a category and search.</p>
+  <p class="sub">Browse 65,000 cameras from Windy Webcams — pick a category or search by address.</p>
   <div class="windy" id="windyStatus">Checking whether a Windy API key is configured…</div>
   <div id="windyControls" style="display:none">
     <div class="toolbar">
       <select id="windyCat" aria-label="Windy category"></select>
       <button class="go" id="windyLoad">Search</button>
     </div>
+    <div class="toolbar">
+      <input id="windyAddr" placeholder="Or search by address — e.g. Dublin, OH" autocomplete="off" aria-label="Address">
+      <select id="windyRadius" aria-label="Search radius">
+        <option value="25">25 km</option>
+        <option value="50" selected>50 km</option>
+        <option value="100">100 km</option>
+      </select>
+      <button class="go" id="windyAddrSearch">Search nearby</button>
+    </div>
   </div>
+  <div class="count" id="windyHeading" style="display:none"></div>
   <div class="cams" id="windyCams"></div>
   <div class="count" id="windyCount"></div>
   <button class="go" id="windyMore" style="display:none">More</button>
@@ -271,7 +281,8 @@ fetch('cams.json').then(function(r){return r.json();}).then(function(d){
 // ---- Windy Webcams browser ----
 // The Windy v3 list endpoint has no text search: filter by category
 // (and page with limit/offset; the free tier caps offset at 1,000).
-var windyOffset=0, windyLimit=20, windyCat='', windyBusy=false;
+var windyOffset=0, windyLimit=20, windyCat='', windyBusy=false,
+    windyMode='category', windyNear=null;
 
 function windyEmbedUrl(player){
   // player.live is the iframe embed URL in v3 (a string on the
@@ -304,12 +315,24 @@ function windyListItems(d){
     :(d&&d.total!==undefined?d.total:null);
   return {cameras:items, total:total};
 }
+// Haversine distance in km from the searched address (windyNear),
+// for the "N.N km away" label on nearby-search cards. Cameras carry
+// latitude/longitude from Windy; null when not in nearby mode.
+function windyDistKm(lat, lon){
+  if(!windyNear || lat===null || lon===null || lat===undefined || lon===undefined) return null;
+  var R=6371, p1=windyNear.lat*Math.PI/180, p2=lat*Math.PI/180;
+  var dp=(lat-windyNear.lat)*Math.PI/180, dl=(lon-windyNear.lon)*Math.PI/180;
+  var a=Math.sin(dp/2)*Math.sin(dp/2)+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)*Math.sin(dl/2);
+  return 2*R*Math.asin(Math.sqrt(a));
+}
 function windyCardHtml(c){
   var img=c.stillUrl||'';
   var name=(c.name||'Windy webcam').replace(/&/g,'&amp;').replace(/</g,'&lt;');
   var loc=((c.location||'')+' · Windy Webcams').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  var dist=windyDistKm(c.latitude, c.longitude);
+  var distHtml=(dist===null)?'':'<br><small>'+dist.toFixed(1)+' km away</small>';
   return '<img loading="lazy" src="'+img+'" alt="" onerror="this.style.display=\'none\'">'
-    +'<div>'+name+'<br><small>'+loc+'</small><br><span class="badge fresh">Windy</span></div>';
+    +'<div>'+name+'<br><small>'+loc+'</small>'+distHtml+'<br><span class="badge fresh">Windy</span></div>';
 }
 function windyRenderCards(list, append){
   var wrap=document.getElementById('windyCams');
@@ -328,8 +351,14 @@ function windySearch(reset){
   windyBusy=true;
   document.getElementById('windyMore').style.display='none';
   document.getElementById('windyCount').textContent='Searching Windy…';
-  var q='windy.php?action=list&limit='+windyLimit+'&offset='+windyOffset;
-  if(windyCat) q+='&categories='+encodeURIComponent(windyCat);
+  var q;
+  if(windyMode==='nearby' && windyNear){
+    q='windy.php?action=nearby&lat='+windyNear.lat+'&lon='+windyNear.lon+'&radius='+windyNear.radius
+      +'&limit='+windyLimit+'&offset='+windyOffset;
+  } else {
+    q='windy.php?action=list&limit='+windyLimit+'&offset='+windyOffset;
+    if(windyCat) q+='&categories='+encodeURIComponent(windyCat);
+  }
   fetch(q).then(function(r){return r.json();}).then(function(d){
     if(d.error){ throw new Error(d.error); }
     var res=windyListItems(d);
@@ -343,6 +372,38 @@ function windySearch(reset){
   }).catch(function(e){
     document.getElementById('windyCount').textContent='Windy search failed — '+e.message;
   }).finally(function(){ windyBusy=false; });
+}
+// Address search: geocode server-side (windy.php?action=geocode,
+// Nominatim), then run the existing nearby search from those
+// coordinates. Results reuse the same grid, cards (with a distance
+// label), detail view, Ask flow and More paging as category search.
+function windyAddressSearch(){
+  if(windyBusy) return;
+  var q=document.getElementById('windyAddr').value.trim();
+  if(!q){
+    document.getElementById('windyCount').textContent='Type an address first — a place name, city, or full address.';
+    return;
+  }
+  windyBusy=true;
+  document.getElementById('windyMore').style.display='none';
+  document.getElementById('windyCount').textContent='Looking up "'+q+'"…';
+  fetch('windy.php?action=geocode&q='+encodeURIComponent(q))
+    .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
+    .then(function(res){
+      if(!res.ok || res.d.error) throw new Error(res.d.error || 'Address lookup failed.');
+      var radius=parseInt(document.getElementById('windyRadius').value, 10) || 50;
+      windyNear={lat:res.d.lat, lon:res.d.lon, radius:radius, name:res.d.display_name};
+      windyMode='nearby';
+      var h=document.getElementById('windyHeading');
+      h.textContent='Cameras near '+res.d.display_name;
+      h.style.display='block';
+      windyBusy=false;
+      windySearch(true);
+    })
+    .catch(function(e){
+      windyBusy=false;
+      document.getElementById('windyCount').textContent=e.message;
+    });
 }
 function selectWindy(id){
   sel=id;
@@ -393,12 +454,18 @@ fetch('windy.php?action=categories').then(function(r){return r.json();}).then(fu
   cats.forEach(function(c){
     var o=document.createElement('option'); o.value=c.id; o.textContent=c.name; sel2.appendChild(o);
   });
-  s.textContent='Windy is connected — pick a category and search.';
+  s.textContent='Windy is connected — pick a category or search by address.';
   document.getElementById('windyControls').style.display='block';
 }).catch(function(){
   document.getElementById('windyStatus').textContent='Not enabled yet — add a free Windy API key to enable search across ~65,000 cameras. See README.md.';
 });
-document.getElementById('windyLoad').onclick=function(){ windySearch(true); };
+document.getElementById('windyLoad').onclick=function(){
+  windyMode='category'; windyNear=null;
+  document.getElementById('windyHeading').style.display='none';
+  windySearch(true);
+};
+document.getElementById('windyAddrSearch').onclick=windyAddressSearch;
+document.getElementById('windyAddr').addEventListener('keydown',function(e){ if(e.key==='Enter') windyAddressSearch(); });
 document.getElementById('windyMore').onclick=function(){ windySearch(false); };
 document.getElementById('tabBuiltin').onclick=function(){ showTab('builtin'); };
 document.getElementById('tabWindy').onclick=function(){ showTab('windy'); };

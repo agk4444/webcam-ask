@@ -6,6 +6,7 @@
  * GET /windy.php?action=get&id=<webcamId>
  * GET /windy.php?action=categories
  * GET /windy.php?action=nearby&lat=..&lon=..&radius=50
+ * GET /windy.php?action=geocode&q=<address> — Nominatim; needs no Windy key.
  *
  * Endpoints per the public Windy Webcams API v3 docs
  * (https://api.windy.com/webcams/docs and the v2→v3 migration guide):
@@ -35,6 +36,46 @@
 
 header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/windy-config.php';
+
+// Geocode runs before the Windy key check: it needs no Windy key.
+// Server-side (not browser) so the request carries a proper
+// identifying User-Agent, per Nominatim's usage policy — browsers
+// cannot set one. Returns {lat, lon, display_name}, or a clear
+// error (404 when nothing matches, 502 when Nominatim is down).
+if (isset($_GET['action']) && $_GET['action'] === 'geocode') {
+    $q = isset($_GET['q']) ? trim($_GET['q']) : '';
+    if ($q === '') {
+        http_response_code(400);
+        echo json_encode(array('error' => 'Missing address (q).'));
+        exit;
+    }
+    $url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=0&q=' . urlencode($q);
+    $ch = curl_init($url);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 15);
+    curl_setopt($ch, CURLOPT_USERAGENT, 'webcam-ask/1.0 (https://webcams.socialnews.xyz/)');
+    $raw = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($raw === false || $code !== 200) {
+        http_response_code(502);
+        echo json_encode(array('error' => 'Address lookup failed — please try again.'));
+        exit;
+    }
+    $data = json_decode($raw, true);
+    if (!is_array($data) || empty($data)) {
+        http_response_code(404);
+        echo json_encode(array('error' => 'Address not found — try a place name, city, or full address.'));
+        exit;
+    }
+    $hit = $data[0];
+    echo json_encode(array(
+        'lat' => (float) $hit['lat'],
+        'lon' => (float) $hit['lon'],
+        'display_name' => isset($hit['display_name']) ? $hit['display_name'] : $q,
+    ));
+    exit;
+}
 
 $key = getenv('WINDY_API_KEY');
 if ($key === false || $key === '') {

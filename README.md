@@ -102,8 +102,8 @@ palm.php). Cost measured in testing: ~$0.00004–0.00006 per question
   (official embed, autoplay muted) and an HLS player (hls.js, native
   on Safari) for traffic video cams, the frame the model answers about
   underneath it, auto-refreshing stills on their refresh schedule, Ask
-  box, watch links — the Windy Webcams browser (category search,
-  paging, player/still detail, Ask) lives on the Windy tab
+  box, watch links — the Windy Webcams browser (category + address
+  search, paging, player/still detail, Ask) lives on the Windy tab
 - `cams.json` — the 63 cameras
 - `lib.php` — shared frame fetching (still / liveframe / thumbnail /
   windy), plus `hls_frame()` — one ffmpeg frame grab from an HLS stream for
@@ -166,11 +166,15 @@ same stream with one ffmpeg grab (`hls_frame()` in `lib.php`).
 
 ## Windy Webcams — 65,000 more cameras (needs a free key)
 
-The Windy browser lives on the page: pick a category, search, page
-through results with More, click a camera for its live player (when
-the player URL is an embed) or still image, and Ask about it like any
-other camera. The v3 list endpoint has no text search, so filtering
-is by category only. To enable it:
+The Windy browser lives on the page: pick a category or search by
+address, page through results with More, click a camera for its live
+player (when the player URL is an embed) or still image, and Ask
+about it like any other camera. The v3 list endpoint has no text
+search, so category filtering is by category; address search
+geocodes the address server-side via Nominatim
+(`windy.php?action=geocode`, needs no Windy key) and then searches
+the nearby endpoint, with each card showing its distance from the
+searched address. To enable it:
 
 1. Create a free account at https://api.windy.com and generate a
    **Webcams API key** at https://api.windy.com/keys.
@@ -181,6 +185,9 @@ is by category only. To enable it:
    - `?action=list&categories=beach&limit=20&offset=0` — list/search
    - `?action=get&id=<webcamId>` — one webcam
    - `?action=nearby&lat=..&lon=..&radius=50` — cameras near a place
+   - `?action=geocode&q=<address>` — Nominatim lookup, returns
+     `{lat, lon, display_name}`; no Windy key needed, 404 when
+     nothing matches
    - `?action=categories|country|regions|cities` — reference data
 
 Ask works for Windy cams too: `lib.php` resolves ids starting with
