@@ -174,7 +174,10 @@ search, so category filtering is by category; address search
 geocodes the address server-side via Nominatim
 (`windy.php?action=geocode`, needs no Windy key) and then searches
 the nearby endpoint, with each card showing its distance from the
-searched address. To enable it:
+searched address. The address box autocompletes as you type
+(debounced, min 3 characters): up to 5 suggestions appear under
+the input — click one (or arrow down + Enter) to search near that
+place immediately. To enable it:
 
 1. Create a free account at https://api.windy.com and generate a
    **Webcams API key** at https://api.windy.com/keys.
@@ -185,9 +188,11 @@ searched address. To enable it:
    - `?action=list&categories=beach&limit=20&offset=0` — list/search
    - `?action=get&id=<webcamId>` — one webcam
    - `?action=nearby&lat=..&lon=..&radius=50` — cameras near a place
-   - `?action=geocode&q=<address>` — Nominatim lookup, returns
-     `{lat, lon, display_name}`; no Windy key needed, 404 when
-     nothing matches
+   - `?action=geocode&q=<address>[&limit=5]` — Nominatim lookup,
+     returns `{lat, lon, display_name}` (limit defaults to 1);
+     with limit>1 returns `{results: [{lat, lon, display_name},
+     ...]}` for the autocomplete dropdown. No Windy key needed,
+     404 when nothing matches
    - `?action=categories|country|regions|cities` — reference data
 
 Ask works for Windy cams too: `lib.php` resolves ids starting with
