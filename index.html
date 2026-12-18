@@ -49,6 +49,14 @@
   .windy b{color:#f3f4f6}
   #windySection h2{margin:0 0 4px;font-size:20px}
   #windySection select{padding:10px 12px;border-radius:8px;border:1px solid #374151;background:#1f2937;color:#fff;font-size:15px}
+  /* Address autocomplete: the input wraps in a relative box so the
+     suggestion dropdown anchors under it, styled like the other
+     Windy controls. */
+  .addrwrap{position:relative;flex:1;min-width:200px;display:flex}
+  .addrwrap input{width:100%}
+  .suggest{position:absolute;top:calc(100% + 4px);left:0;right:0;background:#1f2937;border:1px solid #374151;border-radius:8px;z-index:20;overflow:hidden;display:none}
+  .suggest div{padding:10px 12px;font-size:14px;color:#f3f4f6;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .suggest div.hi{background:#374151}
 </style>
 </head>
 <body>
@@ -70,7 +78,10 @@
       <button class="go" id="windyLoad">Search</button>
     </div>
     <div class="toolbar">
-      <input id="windyAddr" placeholder="Or search by address — e.g. Dublin, OH" autocomplete="off" aria-label="Address">
+      <div class="addrwrap">
+        <input id="windyAddr" placeholder="Or search by address — e.g. Dublin, OH" autocomplete="off" aria-label="Address">
+        <div class="suggest" id="windySuggest" role="listbox" aria-label="Address suggestions"></div>
+      </div>
       <select id="windyRadius" aria-label="Search radius">
         <option value="25">25 km</option>
         <option value="50" selected>50 km</option>
@@ -377,8 +388,18 @@ function windySearch(reset){
 // Nominatim), then run the existing nearby search from those
 // coordinates. Results reuse the same grid, cards (with a distance
 // label), detail view, Ask flow and More paging as category search.
+function windyRunNearbySearch(lat, lon, displayName){
+  var radius=parseInt(document.getElementById('windyRadius').value, 10) || 50;
+  windyNear={lat:lat, lon:lon, radius:radius, name:displayName};
+  windyMode='nearby';
+  var h=document.getElementById('windyHeading');
+  h.textContent='Cameras near '+displayName;
+  h.style.display='block';
+  windySearch(true);
+}
 function windyAddressSearch(){
   if(windyBusy) return;
+  windySuggestHide();
   var q=document.getElementById('windyAddr').value.trim();
   if(!q){
     document.getElementById('windyCount').textContent='Type an address first — a place name, city, or full address.';
@@ -391,19 +412,68 @@ function windyAddressSearch(){
     .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
     .then(function(res){
       if(!res.ok || res.d.error) throw new Error(res.d.error || 'Address lookup failed.');
-      var radius=parseInt(document.getElementById('windyRadius').value, 10) || 50;
-      windyNear={lat:res.d.lat, lon:res.d.lon, radius:radius, name:res.d.display_name};
-      windyMode='nearby';
-      var h=document.getElementById('windyHeading');
-      h.textContent='Cameras near '+res.d.display_name;
-      h.style.display='block';
       windyBusy=false;
-      windySearch(true);
+      windyRunNearbySearch(res.d.lat, res.d.lon, res.d.display_name);
     })
     .catch(function(e){
       windyBusy=false;
       document.getElementById('windyCount').textContent=e.message;
     });
+}
+// Address autocomplete: as the user types (debounced 300ms, min 3
+// chars), fetch up to 5 Nominatim candidates (geocode with limit=5)
+// and show them in a dropdown under the input. Clicking one fills
+// the input and runs the nearby search for that place directly —
+// no second geocode round trip. Arrow keys move through the list,
+// Enter picks the highlighted one (or geocodes the typed text when
+// nothing is highlighted), Escape closes. A seq counter drops
+// responses superseded by a newer keystroke, and no suggestion
+// request fires while a search is running (windyBusy).
+var windySuggestTimer=null, windySuggestSeq=0, windySuggestItems=[], windySuggestHi=-1;
+function windySuggestHide(){
+  windySuggestItems=[]; windySuggestHi=-1;
+  document.getElementById('windySuggest').style.display='none';
+}
+function windySuggestRender(items){
+  var box=document.getElementById('windySuggest');
+  windySuggestItems=items; windySuggestHi=-1;
+  box.innerHTML='';
+  if(!items.length){ box.style.display='none'; return; }
+  items.forEach(function(it, i){
+    var el=document.createElement('div');
+    // textContent, not innerHTML: display names come from Nominatim.
+    el.textContent=it.display_name;
+    el.setAttribute('role','option');
+    // mousedown fires before the input's blur, so the pick lands.
+    el.addEventListener('mousedown', function(e){ e.preventDefault(); windySuggestPick(i); });
+    box.appendChild(el);
+  });
+  box.style.display='block';
+}
+function windySuggestMark(){
+  var box=document.getElementById('windySuggest');
+  var kids=box.children;
+  for(var i=0;i<kids.length;i++) kids[i].className=(i===windySuggestHi)?'hi':'';
+}
+function windySuggestPick(i){
+  var it=windySuggestItems[i];
+  if(!it) return;
+  document.getElementById('windyAddr').value=it.display_name;
+  windySuggestHide();
+  windyRunNearbySearch(it.lat, it.lon, it.display_name);
+}
+function windySuggestFetch(){
+  var q=document.getElementById('windyAddr').value.trim();
+  if(q.length<3 || windyBusy){ windySuggestHide(); return; }
+  var seq=++windySuggestSeq;
+  fetch('windy.php?action=geocode&limit=5&q='+encodeURIComponent(q))
+    .then(function(r){ return r.json().then(function(d){ return {ok:r.ok, d:d}; }); })
+    .then(function(res){
+      if(seq!==windySuggestSeq) return;
+      if(windyBusy || !res.ok || !res.d.results){ windySuggestHide(); return; }
+      windySuggestRender(res.d.results);
+    })
+    .catch(function(){ if(seq===windySuggestSeq) windySuggestHide(); });
 }
 function selectWindy(id){
   sel=id;
@@ -465,7 +535,33 @@ document.getElementById('windyLoad').onclick=function(){
   windySearch(true);
 };
 document.getElementById('windyAddrSearch').onclick=windyAddressSearch;
-document.getElementById('windyAddr').addEventListener('keydown',function(e){ if(e.key==='Enter') windyAddressSearch(); });
+document.getElementById('windyAddr').addEventListener('keydown',function(e){
+  if(e.key==='ArrowDown' || e.key==='ArrowUp'){
+    if(!windySuggestItems.length) return;
+    e.preventDefault();
+    var n=windySuggestItems.length;
+    if(e.key==='ArrowDown') windySuggestHi=Math.min(windySuggestHi+1, n-1);
+    else windySuggestHi=Math.max(windySuggestHi-1, -1);
+    windySuggestMark();
+  } else if(e.key==='Enter'){
+    if(windySuggestHi>=0 && windySuggestItems[windySuggestHi]){
+      e.preventDefault();
+      windySuggestPick(windySuggestHi);
+    } else {
+      windyAddressSearch();
+    }
+  } else if(e.key==='Escape'){
+    windySuggestHide();
+  }
+});
+document.getElementById('windyAddr').addEventListener('input',function(){
+  if(windySuggestTimer) clearTimeout(windySuggestTimer);
+  windySuggestTimer=setTimeout(windySuggestFetch, 300);
+});
+document.getElementById('windyAddr').addEventListener('blur',function(){
+  // Small delay so a mousedown on a suggestion still lands.
+  setTimeout(windySuggestHide, 150);
+});
 document.getElementById('windyMore').onclick=function(){ windySearch(false); };
 document.getElementById('tabBuiltin').onclick=function(){ showTab('builtin'); };
 document.getElementById('tabWindy').onclick=function(){ showTab('windy'); };

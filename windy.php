@@ -6,7 +6,10 @@
  * GET /windy.php?action=get&id=<webcamId>
  * GET /windy.php?action=categories
  * GET /windy.php?action=nearby&lat=..&lon=..&radius=50
- * GET /windy.php?action=geocode&q=<address> — Nominatim; needs no Windy key.
+ * GET /windy.php?action=geocode&q=<address>[&limit=5] — Nominatim; needs
+ *   no Windy key. limit defaults to 1 (single {lat, lon, display_name});
+ *   limit>1 returns {results: [{lat, lon, display_name}, ...]} for the
+ *   address autocomplete dropdown.
  *
  * Endpoints per the public Windy Webcams API v3 docs
  * (https://api.windy.com/webcams/docs and the v2→v3 migration guide):
@@ -40,8 +43,11 @@ require_once __DIR__ . '/windy-config.php';
 // Geocode runs before the Windy key check: it needs no Windy key.
 // Server-side (not browser) so the request carries a proper
 // identifying User-Agent, per Nominatim's usage policy — browsers
-// cannot set one. Returns {lat, lon, display_name}, or a clear
-// error (404 when nothing matches, 502 when Nominatim is down).
+// cannot set one. limit defaults to 1 and returns a single
+// {lat, lon, display_name}; limit>1 returns {results: [...]} with up
+// to `limit` candidates, for the address autocomplete dropdown.
+// Errors are the same either way: 400 empty query, 404 no match,
+// 502 Nominatim down.
 if (isset($_GET['action']) && $_GET['action'] === 'geocode') {
     $q = isset($_GET['q']) ? trim($_GET['q']) : '';
     if ($q === '') {
@@ -49,7 +55,8 @@ if (isset($_GET['action']) && $_GET['action'] === 'geocode') {
         echo json_encode(array('error' => 'Missing address (q).'));
         exit;
     }
-    $url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=0&q=' . urlencode($q);
+    $limit = isset($_GET['limit']) ? max(1, min(10, intval($_GET['limit']))) : 1;
+    $url = 'https://nominatim.openstreetmap.org/search?format=json&limit=' . $limit . '&addressdetails=0&q=' . urlencode($q);
     $ch = curl_init($url);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_TIMEOUT, 15);
@@ -68,12 +75,24 @@ if (isset($_GET['action']) && $_GET['action'] === 'geocode') {
         echo json_encode(array('error' => 'Address not found — try a place name, city, or full address.'));
         exit;
     }
-    $hit = $data[0];
-    echo json_encode(array(
-        'lat' => (float) $hit['lat'],
-        'lon' => (float) $hit['lon'],
-        'display_name' => isset($hit['display_name']) ? $hit['display_name'] : $q,
-    ));
+    if ($limit === 1) {
+        $hit = $data[0];
+        echo json_encode(array(
+            'lat' => (float) $hit['lat'],
+            'lon' => (float) $hit['lon'],
+            'display_name' => isset($hit['display_name']) ? $hit['display_name'] : $q,
+        ));
+        exit;
+    }
+    $out = array();
+    foreach ($data as $hit) {
+        $out[] = array(
+            'lat' => (float) $hit['lat'],
+            'lon' => (float) $hit['lon'],
+            'display_name' => isset($hit['display_name']) ? $hit['display_name'] : $q,
+        );
+    }
+    echo json_encode(array('results' => $out));
     exit;
 }
 
